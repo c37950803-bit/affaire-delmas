@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<!-- Page réservée au professeur, à ne pas distribuer. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Affaire Delmas : corrigé</title>
+<!-- Apparence claire ou sombre selon l’appareil. -->
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 820px; margin: auto; padding: 16px 16px 48px; }
+  em.trait { color: #d92d2d; font-weight: 700; font-style: italic; }
+  code { overflow-wrap: anywhere; }
+  li { margin: 6px 0; }
+  h3 { margin-top: 28px; border-bottom: 1px solid #8884; padding-bottom: 4px; }
+  .bilan { border: 1px solid #8886; border-radius: 8px; padding: 10px 14px; white-space: pre-wrap; }
+  .note { color: #888; font-size: .92em; }
+  .avert { color: #b45309; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Corrigé du professeur</h1>
+<p><b>Confidentiel.</b> Saisissez le numéro affiché en tête de la commande <code>carnet</code> de l’élève. La page lit les mêmes fichiers que le jeu (<code>js/donnees.js</code>, <code>js/enquete.js</code>) : le coupable, les traces, les alibis et les réponses suivent le tirage de l’élève. Un numéro faux donne un corrigé faux.</p>
+<p><label>Numéro : <input id="g" inputmode="numeric" autocomplete="off" placeholder="ex. 1234567"></label></p>
+<div id="r"></div>
+
+<!-- Éléments attendus par commandes-rares.js au chargement ; masqués ici. -->
+<div hidden>
+  <table id="memo-table"><tbody></tbody></table>
+  <button id="tree-btn"></button>
+  <pre id="arbre"></pre>
+</div>
+
+<!-- Mêmes fichiers que le jeu, pour obtenir le même tirage. -->
+<script src="js/config.js"></script>
+<script src="js/seedrandom.min.js"></script>
+<script src="js/hasard.js"></script>
+<script src="js/donnees.js"></script>
+<script src="js/vfs.js"></script>
+<script src="js/commands.js"></script>
+<script src="js/acte6.js"></script>
+<script src="js/acte7.js"></script>
+<script src="js/missions-enquete.js"></script>
+<script src="js/nouvelles-commandes.js"></script>
+<script src="js/commandes-avancees.js"></script>
+<script src="js/manuels.js"></script>
+<script src="js/commandes-rares.js"></script>
+<script src="js/manuels-naturels.js"></script>
+<script src="js/acte6-outils.js"></script>
+<script src="js/enquete.js"></script>
+<script>
+(() => {
+  const champ = document.getElementById('g');
+  const zone = document.getElementById('r');
+  const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const rouge = t => esc(t).replace(/⟦([^⟧]*)⟧/g, '<em class="trait">$1</em>');
+
+  /* Réponse écrite : mêmes règles que js/enquete.js. */
+/* Calcule la réponse d’une question. */
+  const reponseDe = (b, e) => {
+    if (!b.cle) return b.attendu;
+    if (b.cle === 'heure') return '22:51';
+    const t = /^trait(\d)$/.exec(b.cle);
+    if (t) return TRAITS[+t[1]][1 + e.coupable.profil[+t[1]]];
+    const s = /^s:([^:]+):(.+)$/.exec(b.cle);
+    if (s) { const k = TRAITS.findIndex(x => x[0] === s[2]); return TRAITS[k][1 + profil(e, s[1]).profil[k]]; }
+    return e.coupable.nom === b.cle ? 'non' : 'oui';
+  };
+
+/* Commande à montrer pour un objectif. */
+  const ligneOutil = (b, e, graine) => {
+    if (b.cmd) return b.cmd;
+    if (b.q) return 'repondre ' + reponseDe(b, e);
+    if (b.accuse) return 'accuser ' + e.coupable.nom;
+    if (b.choix) return 'choisir amrani   (ou choisir petit)';
+    if (b.tue) return 'ps, puis kill ' + (300 + (graine % 9500));
+    if (b.dossier) return 'cd ' + b.dossier;
+    if (b.tri) return 'eliminer les deux innocents, puis valider';
+    return '?';
+  };
+
+/* Construit le corrigé pour un numéro. */
+  const rendre = graine => {
+    if (!graine) { zone.innerHTML = '<p class="note">Saisissez le numéro (graine) affiché en tête du carnet de l’élève.</p>'; return; }
+    const e = tirerEnquete(graine);
+    const badge = '0' + (300 + graine % 600);
+    let h = '<div class="bilan">';
+    h += '<b>Coupable : ' + esc(e.coupable.nom) + '</b>\n';
+    h += 'Numéro de badge de l’élève : ' + esc(badge) + ' (remplace 0412 dans les textes)\n';
+    h += 'Longueur tirée pour la minute des alibis : ' + esc(e.m) + '\n\n';
+    TRAITS.forEach((t, k) => {
+      h += 'Trace ' + (k + 1) + ' — réponse « ' + esc(t[1 + e.coupable.profil[k]]) + ' » : ' + rouge(t[5 + e.coupable.profil[k]]) + '\n';
+    });
+    h += '\n';
+    ['Garnier', 'Morel', 'Rousseau'].forEach(nom => {
+      const s = e.liste.find(x => x.nom === nom);
+      h += esc(nom) + ' : ' + esc(s.profil.map((v, k) => TRAITS[k][3 + v]).join(' | ')) +
+        ' — alibi ' + (nom === e.coupable.nom ? 'FAUX (répondre non)' : 'vrai (répondre oui)') + '\n';
+    });
+    h += '</div>\n';
+
+    DONNEES.missions.forEach((d, i) => {
+      h += '<h3>' + (i + 1) + '. ' + esc(d.titre) + '</h3>\n';
+      h += '<p class="note">' + rouge(d.texte) + '</p>\n<ol>\n';
+      d.buts.forEach(b => {
+        const outil = String(ligneOutil(b, e, graine)).replace(/0412/g, badge);
+        h += '<li>' + esc(b.texte) + '<br><code>' + esc(outil) + '</code></li>\n';
+      });
+      h += '</ol>\n';
+    });
+    zone.innerHTML = h;
+  };
+
+  champ.addEventListener('input', () => {
+    const v = champ.value.trim();
+    rendre(/^\d+$/.test(v) ? +v : 0);
+  });
+  rendre(0);
+})();
+</script>
+</body>
+</html>
